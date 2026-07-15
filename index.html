@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Star Sprint</title>
+  <style>
+    :root { --ink:#18223a; --cream:#fffaf0; --pink:#ff5f7e; --gold:#ffd166; --blue:#48b9e8; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; background:radial-gradient(circle at 15% 10%,#fee0ae 0 3%,transparent 18%),radial-gradient(circle at 85% 80%,#c8f0e9 0 4%,transparent 23%),#f8f1df; font-family:ui-rounded,"Nunito",system-ui,sans-serif; color:var(--ink); }
+    .game-shell { width:min(94vw,850px); padding:24px; border:5px solid var(--ink); border-radius:28px; background:var(--cream); box-shadow:9px 9px 0 var(--ink); }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:0 2px 17px; }
+    h1 { font-size:clamp(28px,5vw,46px); line-height:.9; letter-spacing:-2px; margin:0; }
+    h1 span { color:var(--pink); }
+    .scoreboard { display:flex; gap:10px; }
+    .badge { min-width:82px; padding:8px 10px; text-align:center; border:3px solid var(--ink); border-radius:13px; background:#fff; font-size:12px; font-weight:800; line-height:1.1; }
+    .badge b { display:block; margin-top:3px; font-size:21px; color:var(--pink); }
+    .stage { position:relative; overflow:hidden; border:4px solid var(--ink); border-radius:18px; background:#9ee4ef; touch-action:none; }
+    canvas { width:100%; height:auto; display:block; image-rendering:auto; }
+    .overlay { position:absolute; inset:0; display:grid; place-items:center; padding:20px; background:rgba(255,250,240,.78); text-align:center; }
+    .card { max-width:400px; padding:25px; border:4px solid var(--ink); border-radius:20px; background:var(--cream); box-shadow:6px 6px 0 var(--ink); }
+    .card h2 { margin:0 0 9px; font-size:31px; letter-spacing:-1.5px; }
+    .card p { margin:8px 0 18px; font-size:16px; line-height:1.35; }
+    button { cursor:pointer; border:3px solid var(--ink); border-radius:12px; padding:11px 18px; background:var(--gold); color:var(--ink); box-shadow:3px 3px 0 var(--ink); font:800 16px ui-rounded,"Nunito",system-ui,sans-serif; }
+    button:active { transform:translate(3px,3px); box-shadow:none; }
+    .tips { display:flex; justify-content:space-between; gap:12px; margin:15px 3px 0; font-size:14px; font-weight:700; }
+    kbd { padding:2px 6px; border:2px solid var(--ink); border-radius:6px; background:white; font-family:inherit; }
+    @media (max-width:530px) { .game-shell{padding:15px;border-radius:20px}.tips{font-size:12px}.scoreboard{gap:5px}.badge{min-width:65px;padding:6px}.badge b{font-size:18px} }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <header>
+      <h1>STAR <span>SPRINT</span></h1>
+      <div class="scoreboard"><div class="badge">STARS<b id="score">0</b></div><div class="badge">BEST<b id="best">0</b></div></div>
+    </header>
+    <div class="stage" id="stage">
+      <canvas id="game" width="800" height="500" aria-label="Star Sprint game"></canvas>
+      <div class="overlay" id="overlay"><div class="card"><h2>Catch the glow!</h2><p>Move your little comet with <kbd>←</kbd> <kbd>→</kbd> or your mouse. Catch stars, dodge the grumpy clouds, and chase a new best score.</p><button id="start">Start sprint ✦</button></div></div>
+    </div>
+    <div class="tips"><span>Catch <b>stars</b> for points</span><span>Avoid <b>clouds</b> • 3 lives</span><span>Tap/drag works too</span></div>
+  </main>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),overlay=document.getElementById('overlay'),startBtn=document.getElementById('start');
+const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),stage=document.getElementById('stage');
+let best=+localStorage.starSprintBest||0; bestEl.textContent=best;
+let active=false, score=0, lives=3, player, items, sparkles, last=0, spawn=0, speed=1, keys={};
+function reset(){score=0;lives=3;speed=1;player={x:400,y:435,r:26,tilt:0};items=[];sparkles=[];spawn=0;scoreEl.textContent=0;}
+function begin(){reset();active=true;overlay.style.display='none';last=performance.now();requestAnimationFrame(loop)}
+function end(){active=false;let newBest=score>best;if(newBest){best=score;localStorage.starSprintBest=best;bestEl.textContent=best}overlay.innerHTML=`<div class="card"><h2>${newBest?'New sparkle record!':'Sprint complete!'}</h2><p>You collected <b>${score} star${score===1?'':'s'}</b>. ${score>=20?'You are a certified sky skipper!':'One more round? The sky is full of them.'}</p><button id="again">Play again ✦</button></div>`;overlay.style.display='grid';document.getElementById('again').onclick=begin}
+function starPath(x,y,r){ctx.beginPath();for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,rad=i%2?r*.45:r;ctx.lineTo(x+Math.cos(a)*rad,y+Math.sin(a)*rad)}ctx.closePath()}
+function cloud(x,y,s,angry){ctx.fillStyle=angry?'#68758f':'#fff';ctx.beginPath();ctx.arc(x-s*.45,y,s*.27,0,Math.PI*2);ctx.arc(x,y-s*.14,s*.34,0,Math.PI*2);ctx.arc(x+s*.4,y,s*.25,0,Math.PI*2);ctx.arc(x+s*.18,y+s*.12,s*.32,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#18223a';ctx.lineWidth=3;ctx.stroke();if(angry){ctx.fillStyle='#18223a';ctx.fillRect(x-s*.2,y,4,4);ctx.fillRect(x+s*.12,y,4,4);ctx.beginPath();ctx.moveTo(x-s*.14,y+s*.19);ctx.lineTo(x+s*.15,y+s*.19);ctx.stroke()}}
+function draw(){ctx.clearRect(0,0,800,500);ctx.fillStyle='#8cdaea';ctx.fillRect(0,0,800,500);
+ for(let i=0;i<7;i++) cloud((i*151+30)%830,70+(i%3)*90,30,false); ctx.fillStyle='#76c8d9';ctx.beginPath();ctx.moveTo(0,500);for(let x=0;x<=800;x+=55)ctx.lineTo(x,400+Math.sin(x*.025)*22);ctx.lineTo(800,500);ctx.fill();
+ for(const p of sparkles){ctx.globalAlpha=p.a;ctx.fillStyle='#fff8ca';ctx.beginPath();ctx.arc(p.x,p.y,p.s,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+ for(const o of items){if(o.type==='star'){ctx.fillStyle='#ffd166';starPath(o.x,o.y,o.r);ctx.fill();ctx.strokeStyle='#18223a';ctx.lineWidth=3;ctx.stroke()}else cloud(o.x,o.y,o.r,true)}
+ ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.tilt);ctx.fillStyle='#ff5f7e';ctx.beginPath();ctx.arc(0,0,player.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#18223a';ctx.lineWidth=4;ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-8,-5,7,0,Math.PI*2);ctx.arc(8,-5,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#18223a';ctx.beginPath();ctx.arc(-7,-4,2.8,0,Math.PI*2);ctx.arc(9,-4,2.8,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(1,7,8,.1,Math.PI-.1);ctx.stroke();ctx.restore();
+ for(let i=0;i<lives;i++){ctx.fillStyle='#ff5f7e';ctx.font='28px sans-serif';ctx.fillText('♥',18+i*34,38)}
+}
+function addItem(){let bad=Math.random()<Math.min(.18+score*.006,.45);items.push({x:45+Math.random()*710,y:-35,r:bad?23:16+Math.random()*7,type:bad?'cloud':'star',vy:(bad?2.4:2)+Math.random()*1.5});}
+function loop(t){if(!active)return;let dt=Math.min(2,(t-last)/16.67);last=t;speed=1+score/40;let dir=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0);player.x=Math.max(28,Math.min(772,player.x+dir*8*dt));player.tilt=dir*.18;spawn-=dt;if(spawn<=0){addItem();spawn=Math.max(18,43-score*.45)+Math.random()*18}
+ items.forEach(o=>o.y+=o.vy*speed*dt);sparkles.forEach(p=>{p.y+=p.vy*dt;p.a-=.018*dt});sparkles=sparkles.filter(p=>p.a>0);for(let i=items.length-1;i>=0;i--){let o=items[i],d=Math.hypot(o.x-player.x,o.y-player.y);if(d<o.r+player.r-5){items.splice(i,1);if(o.type==='star'){score++;scoreEl.textContent=score;for(let j=0;j<10;j++)sparkles.push({x:o.x,y:o.y,s:2+Math.random()*4,vy:-1-Math.random()*3,a:1})}else{lives--;if(!lives){draw();end();return}}}else if(o.y>540)items.splice(i,1)}draw();requestAnimationFrame(loop)}
+window.addEventListener('keydown',e=>{keys[e.key]=true;if(['ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();if(e.key===' '&&!active)begin()});window.addEventListener('keyup',e=>keys[e.key]=false);
+function move(e){let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*800;player&&(player.x=Math.max(28,Math.min(772,x)))}stage.addEventListener('pointermove',move);stage.addEventListener('pointerdown',e=>{move(e);if(!active)begin()});startBtn.onclick=begin;reset();draw();
+</script>
+</body>
+</html>
